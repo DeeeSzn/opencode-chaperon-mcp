@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.swarm/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+.DS_Store
+swarm.config.json
+.swarm-bench/

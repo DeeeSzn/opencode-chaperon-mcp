@@ -1,0 +1,29 @@
+{
+  "dataDir": "/ABSOLUTE/PATH/OUTSIDE/YOUR/REPOSITORIES/swarm-state",
+  "allowedRoots": ["/ABSOLUTE/PATH/TO/APPROVED/PROJECTS"],
+  "port": 7331,
+  "globalMaxAgents": 9,
+  "tickMs": 2000,
+  "leaseMs": 60000,
+  "attemptMinutes": 30,
+  "maxAttempts": 2,
+  "idleGraceMs": 15000,
+  "opencode": {
+    "url": "http://127.0.0.1:4096",
+    "expectedVersion": "1.18.34",
+    "passwordEnv": "OPENCODE_SERVER_PASSWORD",
+    "username": "opencode",
+    "timeoutMs": 10000,
+    "agents": {
+      "commander": "swarm-planner",
+      "worker": "swarm-worker",
+      "verifier": "swarm-verifier"
+    }
+  },
+  "models": {
+    "commander": { "providerID": "REPLACE_PROVIDER", "modelID": "REPLACE_STRONG_MODEL" },
+    "worker": { "providerID": "REPLACE_PROVIDER", "modelID": "REPLACE_ECONOMY_MODEL" },
+    "verifier": { "providerID": "REPLACE_PROVIDER", "modelID": "REPLACE_STRONG_MODEL" },
+    "strong": { "providerID": "REPLACE_PROVIDER", "modelID": "REPLACE_STRONG_MODEL" }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "idempotencyKey": "investigate-hidden-bug-001",
+  "goal": "Find and fix the reported hidden bug. Investigate different evidence-backed hypotheses together, share discoveries, and submit a complete reproducible fix.",
+  "acceptance": [
+    "Identify the root cause with source references and a reproducible failing case.",
+    "Implement the fix and add a regression test without unrelated changes.",
+    "Run the relevant existing tests and independently verify the complete candidate."
+  ],
+  "repository": "/ABSOLUTE/PATH/TO/APPROVED/REPOSITORY",
+  "mode": "code",
+  "execution": "peers",
+  "maxAgents": 3,
+  "minutes": 30,
+  "maxTokens": 500000
+}

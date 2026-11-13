@@ -1,0 +1,11 @@
+{
+  "fixture": "repository-map",
+  "sourceRepository": "/ABSOLUTE/PATH/TO/PUBLIC/NEUROLENS",
+  "execution": "peers",
+  "structuredContributions": true,
+  "repetitions": 1,
+  "minutes": 10,
+  "maxTokens": 2000000,
+  "maxAgents": 3,
+  "first": "single"
+}

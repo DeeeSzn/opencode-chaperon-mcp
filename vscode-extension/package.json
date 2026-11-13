@@ -1,0 +1,20 @@
+{
+  "name": "opencode-swarm-terminals",
+  "displayName": "OpenCode Swarm Worker Terminals",
+  "description": "Open integrated terminals attached to actual supervisor-managed OpenCode sessions.",
+  "version": "0.1.0",
+  "publisher": "local-swarm",
+  "engines": { "vscode": "^1.100.0" },
+  "main": "./extension.cjs",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "opencodeSwarm.connect", "title": "OpenCode Swarm: Connect Worker Terminals" },
+      { "command": "opencodeSwarm.disconnect", "title": "OpenCode Swarm: Disconnect Worker Terminals" }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "fixture": "parallel-utils",
+  "repetitions": 1,
+  "minutes": 10,
+  "maxTokens": 400000,
+  "maxAgents": 3,
+  "first": "swarm"
+}

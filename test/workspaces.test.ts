@@ -1,0 +1,101 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { writeFile, readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { harness, success } from "./helpers.js";
+import { GitWorkspaces } from "../src/workspaces.js";
+import type { Attempt } from "../src/domain.js";
+import { Supervisor } from "../src/supervisor.js";
+
+const exec = promisify(execFile);
+
+test("isolated patches include new files, replay safely, and never modify original checkout", async (t) => {
+  const h = harness(); t.after(() => h.cleanup());
+  const git = async (...args: string[]) => (await exec("git", ["--no-pager", ...args], { cwd: h.repo })).stdout;
+  await git("init");
+  await writeFile(join(h.repo, "source.txt"), "base\n");
+  await git("add", "source.txt");
+  // This commit creates only an ephemeral test fixture, never a user repository commit.
+  await git("-c", "user.name=Swarm Test", "-c", "user.email=swarm@example.invalid", "commit", "-m", "Fixture");
+  const run = await h.start({ mode: "code" });
+  const workspaces = new GitWorkspaces(h.config.dataDir);
+  Object.assign(run, await workspaces.initialize(run));
+  assert.deepEqual(await workspaces.initialize(run), { baseCommit: run.baseCommit, integrationPath: run.integrationPath });
+  h.store.save("runs", run);
+  await h.supervisor.tick();
+  const attempt: Attempt = h.store.attempts(run.id)[0]!;
+  const workspace = await workspaces.prepare(run, attempt);
+  assert.deepEqual(await workspaces.prepare(run, attempt), workspace);
+  attempt.workspace = workspace.path;
+  attempt.baselineTree = workspace.baselineTree;
+  await writeFile(join(workspace.path, "source.txt"), "changed\n");
+  await writeFile(join(workspace.path, "new.txt"), "new content\n");
+  await assert.rejects(workspaces.capture(run, attempt, true), /Read-only/);
+  attempt.patchPath = await workspaces.capture(run, attempt, false);
+  await workspaces.integrate(run, attempt);
+  await workspaces.integrate(run, attempt);
+  assert.equal(await readFile(join(run.integrationPath!, "source.txt"), "utf8"), "changed\n");
+  assert.equal(await readFile(join(run.integrationPath!, "new.txt"), "utf8"), "new content\n");
+  const next = { ...attempt, id: randomUUID() };
+  const prepared = await workspaces.prepare(run, next);
+  assert.equal(await readFile(join(prepared.path, "new.txt"), "utf8"), "new content\n");
+  assert.deepEqual(await workspaces.prepare(run, next), prepared);
+  await writeFile(join(prepared.path, "new.txt"), "unexpected partial changes\n");
+  await assert.rejects(workspaces.prepare(run, next), /unexpected partial changes/);
+  assert.equal(await readFile(join(h.repo, "source.txt"), "utf8"), "base\n");
+  assert.equal((await git("status", "--porcelain")).trim(), "");
+  const finalPatch = await workspaces.finalize(run);
+  assert.ok(finalPatch);
+  assert.match(await readFile(finalPatch, "utf8"), /new content/);
+  await git("apply", "--check", finalPatch);
+});
+
+test("peer candidate survives integration replay and excludes competing edits from the verified patch", async (t) => {
+  const h = harness(); t.after(() => h.cleanup());
+  const git = async (...args: string[]) => (await exec("git", ["--no-pager", ...args], { cwd: h.repo })).stdout;
+  await git("init");
+  await writeFile(join(h.repo, "source.txt"), "base\n");
+  await git("add", "source.txt");
+  await git("-c", "user.name=Swarm Test", "-c", "user.email=swarm@example.invalid", "commit", "-m", "Fixture");
+  const workspaces = new GitWorkspaces(h.config.dataDir);
+  let supervisor = new Supervisor(h.store, h.config, h.runtime, workspaces, "test-secret");
+  const run = await supervisor.start({ idempotencyKey: "git-peers", repository: h.repo,
+    goal: "Repair source", acceptance: ["Candidate only"], execution: "peers", mode: "code", maxAgents: 2 });
+  await supervisor.tick();
+  const [candidate, loser] = h.store.attempts(run.id) as [Attempt, Attempt];
+  assert.notEqual(candidate.workspace, loser.workspace);
+  await writeFile(join(candidate.workspace!, "source.txt"), "candidate\n");
+  await writeFile(join(loser.workspace!, "source.txt"), "competing edit\n");
+  await writeFile(join(loser.workspace!, "unaccepted.txt"), "must not leak\n");
+  assert.equal(await readFile(join(h.store.run(run.id).integrationPath!, "source.txt"), "utf8"), "base\n");
+  const integrate = workspaces.integrate.bind(workspaces);
+  let interrupt = true;
+  workspaces.integrate = async (r, a) => {
+    await integrate(r, a);
+    if (interrupt) { interrupt = false; throw new Error("Interrupted after Git apply before verifier creation"); }
+  };
+  h.runtime.finish(candidate.sessionId!, success);
+  for (let i = 0; i < 5 && h.store.run(run.id).status === "running"; i++) await supervisor.tick();
+  assert.equal(h.store.run(run.id).status, "blocked");
+  assert.equal(await readFile(join(h.store.run(run.id).integrationPath!, "source.txt"), "utf8"), "candidate\n");
+  h.restart();
+  supervisor = new Supervisor(h.store, h.config, h.runtime, workspaces, "test-secret");
+  await supervisor.control(run.id, "retry");
+  await supervisor.tick();
+  const verifier = h.store.attempts(run.id).at(-1)!;
+  assert.equal(h.store.task(verifier.taskId).role, "verifier");
+  assert.equal(await readFile(join(verifier.workspace!, "source.txt"), "utf8"), "candidate\n");
+  assert.ok(!(await readdir(verifier.workspace!)).includes("unaccepted.txt"));
+  h.runtime.finish(verifier.sessionId!, success);
+  await supervisor.tick();
+  assert.equal(h.store.run(run.id).status, "succeeded");
+  const patch = h.store.run(run.id).patchPath!;
+  assert.match(await readFile(patch, "utf8"), /\+candidate/);
+  assert.doesNotMatch(await readFile(patch, "utf8"), /competing|unaccepted/);
+  await git("apply", "--check", patch);
+  assert.equal(await readFile(join(h.repo, "source.txt"), "utf8"), "base\n");
+  assert.equal((await git("status", "--porcelain")).trim(), "");
+});

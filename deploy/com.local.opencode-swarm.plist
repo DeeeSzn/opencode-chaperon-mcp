@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.local.opencode-swarm</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/ABSOLUTE/PATH/TO/node</string>
+    <string>/ABSOLUTE/PATH/TO/opencode-swarm-mcp/dist/src/cli.js</string>
+    <string>serve</string>
+  </array>
+  <key>WorkingDirectory</key><string>/ABSOLUTE/PATH/TO/opencode-swarm-mcp</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SWARM_CONFIG</key><string>/ABSOLUTE/PATH/TO/opencode-swarm-mcp/swarm.config.json</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>/ABSOLUTE/PATH/TO/PRIVATE/LOGS/swarm.out.log</string>
+  <key>StandardErrorPath</key><string>/ABSOLUTE/PATH/TO/PRIVATE/LOGS/swarm.err.log</string>
+</dict>
+</plist>

@@ -1,0 +1,14 @@
+{
+  "idempotencyKey": "research-my-project-001",
+  "goal": "Explain this project's architecture and identify evidence-backed maintenance improvements.",
+  "acceptance": [
+    "Describe the main execution paths with file references.",
+    "Separate demonstrated behavior from hypotheses.",
+    "Independently check the final findings."
+  ],
+  "repository": "/ABSOLUTE/PATH/TO/APPROVED/REPOSITORY",
+  "mode": "research",
+  "maxAgents": 6,
+  "minutes": 120,
+  "maxTokens": 2000000
+}

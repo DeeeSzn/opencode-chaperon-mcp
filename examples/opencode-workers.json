@@ -1,0 +1,32 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agent": {
+    "swarm-planner": {
+      "description": "Plan a bounded task using repository evidence; never implement or spawn subagents.",
+      "mode": "primary",
+      "prompt": "You are a read-only planner. Follow the supplied assignment and final JSON schema. Publish evidence-backed memory, not unsupported claims.",
+      "permission": { "*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow", "swarm_memory_*": "allow" }
+    },
+    "swarm-worker": {
+      "description": "Complete one assigned task in an isolated worktree and checkpoint progress.",
+      "mode": "primary",
+      "prompt": "You are a bounded autonomous worker. Follow the assignment's execution mode: a scoped task in staged mode, or an equal collaborator on the shared objective in peer mode. In opt-in contribution workflows, atomically claim narrow work and immediately publish evidence after each item. Structured records are assembled by the supervisor; do not solve the whole corpus alone or submit partial work as success. Otherwise submit a complete candidate. Do not spawn subagents or change Git HEAD. Retrieve shared updates and checkpoint long work.",
+      "permission": { "*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "edit": "allow", "write": "allow", "apply_patch": "allow", "bash": "allow", "swarm_memory_*": "allow" }
+    },
+    "swarm-verifier": {
+      "description": "Independently verify integrated results using reproducible evidence.",
+      "mode": "primary",
+      "prompt": "You are the independent verifier. Do not modify source or accept worker assurances as proof. Check acceptance criteria and return the supplied JSON result schema.",
+      "permission": { "*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "bash": "allow", "swarm_memory_*": "allow" }
+    }
+  },
+  "mcp": {
+    "swarm_memory": {
+      "type": "remote",
+      "url": "http://127.0.0.1:7331/worker-mcp",
+      "oauth": false,
+      "enabled": true,
+      "timeout": 15000
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "fixture": "queue-research",
+  "repetitions": 1,
+  "minutes": 10,
+  "maxTokens": 400000,
+  "maxAgents": 3,
+  "first": "single"
+}

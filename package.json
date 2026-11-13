@@ -1,0 +1,32 @@
+{
+  "name": "opencode-swarm-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Durable, task-scoped OpenCode agent supervisor exposed through MCP",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "setup": "bash scripts/setup.sh",
+    "benchmark": "npm run build && node dist/src/benchmark.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "start": "node dist/src/cli.js",
+    "runtime": "node dist/src/cli.js runtime",
+    "doctor": "node dist/src/cli.js doctor",
+    "init": "npm run build && node dist/src/cli.js init"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ajv": "8.20.0",
+    "ws": "^8.18.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "~5.9.3"
+  }
+}
