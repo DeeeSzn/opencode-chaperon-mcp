@@ -12,7 +12,8 @@ test("VS Code companion creates a direct argv terminal without shell text or exp
   const require = createRequire(import.meta.url);
   const module = { exports: {} };
   const code = await readFile(new URL("../../vscode-extension/extension.cjs", import.meta.url), "utf8");
-  runInNewContext(code, { module, require: (name: string) => name === "vscode" ? {} : require(name), URL });
+  const companionRequire = createRequire(new URL("../../vscode-extension/extension.cjs", import.meta.url));
+  runInNewContext(code, { module, require: (name: string) => name === "vscode" ? {} : companionRequire(name), URL });
   const extension = module.exports as {
     workerTerminalOptions(connection: unknown, request: unknown): {
       shellPath: string; shellArgs: string[]; env: Record<string, string>;
@@ -54,10 +55,14 @@ test("companion polls authenticated MCP, creates one terminal and acknowledges i
   const subscriptions: { dispose(): void }[] = [];
   const vscode = {
     workspace: { isTrusted: true }, env: {},
+    lm: { registerTool() { return { dispose() {} }; } },
+    StatusBarAlignment: { Left: 1 },
     commands: { registerCommand(name: string, callback: () => Promise<void>) {
       commands.set(name, callback); return { dispose() {} };
-    } },
+    }, async executeCommand() {} },
     window: {
+      createStatusBarItem() { return { show() {}, dispose() {} }; },
+      registerWebviewViewProvider() { return { dispose() {} }; },
       async showInputBox() { return input.shift(); },
       async showOpenDialog() { return [{ fsPath: files.shift() }]; },
       showErrorMessage(message: string) { errors.push(message); },
@@ -67,8 +72,9 @@ test("companion polls authenticated MCP, creates one terminal and acknowledges i
   const require = createRequire(import.meta.url);
   const module = { exports: {} };
   const code = await readFile(new URL("../../vscode-extension/extension.cjs", import.meta.url), "utf8");
+  const companionRequire = createRequire(new URL("../../vscode-extension/extension.cjs", import.meta.url));
   runInNewContext(code, {
-    module, require: (name: string) => name === "vscode" ? vscode : require(name),
+    module, require: (name: string) => name === "vscode" ? vscode : companionRequire(name),
     URL, fetch, AbortSignal, setTimeout, clearTimeout,
   });
   t.after(async () => {

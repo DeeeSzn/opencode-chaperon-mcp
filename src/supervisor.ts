@@ -17,6 +17,7 @@ import { Contributions, validateCollaboration } from "./contributions.js";
 import { HostBridge } from "./host-bridge.js";
 import { AhpHostAdapter, type HostAdapter } from "./host-adapter.js";
 import { hostDirectionSchema, hostQuestionSchema, hostReplySchema, hostReviewSchema } from "./host-control.js";
+import { redactDialogue, type Interaction } from "./conversation.js";
 
 export class Supervisor {
   private queue: Promise<void> = Promise.resolve();
@@ -43,6 +44,12 @@ export class Supervisor {
     const run = this.store.run(attempt.runId);
     if (!run.input.hostBindingId) throw new Error("This run has no registered host callback");
     return this.bridge.enqueue(run.input.hostBindingId, `progress:${attempt.id}:${key}`, "progress", run.id);
+  }
+
+  private dialogue(runId: string, id: string, sender: Interaction["sender"], kind: string,
+    text: string, attemptId: string | null = null, at = this.now()): void {
+    this.store.interaction({ id, runId, attemptId, sender, kind, at,
+      text: redactDialogue(text, [this.secret, process.env[this.config.opencode.passwordEnv] ?? ""]) });
   }
 
   private async exclusive<T>(fn: () => Promise<T>): Promise<T> {
@@ -94,6 +101,7 @@ export class Supervisor {
       } else this.store.save("tasks", this.newTask(run, "plan", "commander", "Plan the task",
         "Create a dependency-aware plan satisfying the goal and acceptance criteria.", [], parsed.acceptance, "strong"));
       this.store.event(run.id, "run.accepted", { maxAgents: parsed.maxAgents }, this.now());
+      this.dialogue(run.id, `assignment:${run.id}`, "host", "assignment", JSON.stringify(parsed));
     });
     return run;
   }
@@ -135,6 +143,52 @@ export class Supervisor {
     if (run.input.execution !== "host" || run.input.hostBindingId !== bindingId) throw new Error("Host assignment binding mismatch");
     this.bridge.binding(bindingId, run.input.repository);
     return run;
+  }
+
+  viewerRuns(bindingId: string) {
+    const binding = this.bridge.binding(bindingId);
+    return this.store.runs().filter((run) => run.input.hostBindingId === bindingId &&
+      run.input.repository === binding.repository).slice(-50).reverse().map((run) => this.viewerSummary(run));
+  }
+
+  private viewerSummary(run: Run) {
+    const status = this.status(run.id);
+    const clean = (value: string) => redactDialogue(value,
+      [this.secret, process.env[this.config.opencode.passwordEnv] ?? ""]);
+    return {
+      id: run.id, goal: clean(run.input.goal), status: run.status, phase: run.phase,
+      reason: run.reason ? clean(run.reason) : null, createdAt: run.createdAt,
+      activeAgents: status.activeAgents, usage: status.usage,
+      pendingQuestions: this.store.hostQuestions(run.id).filter((q) => q.state === "pending").length,
+      revision: status.host?.revision ?? null, discussion: null,
+      workers: status.agents.map((a) => ({
+        id: a.id, status: a.status, terminalState: a.terminalState ?? null,
+        toolCalls: a.toolCalls ?? 0, toolErrors: a.toolErrors ?? 0,
+      })),
+      tasks: status.tasks.map((task) => ({ id: task.id, title: clean(task.title), status: task.status })),
+    };
+  }
+
+  viewerFeed(bindingId: string, runId: string, after: number, eventAfter: number, limit: number) {
+    const binding = this.bridge.binding(bindingId);
+    const run = this.store.run(runId);
+    if (run.input.hostBindingId !== bindingId || run.input.repository !== binding.repository) {
+      throw new Error("Viewer assignment binding mismatch");
+    }
+    const page = this.store.interactionPage(runId, after, limit);
+    const events = this.store.events(runId, eventAfter, limit + 1);
+    const selected = events.slice(0, limit);
+    return {
+      run: this.viewerSummary(run), ...page,
+      entries: page.entries.map((entry) => ({ ...entry,
+        trust: entry.interaction.sender === "worker" ? "untrusted-worker-evidence" : "recorded-exchange",
+        interaction: {
+          ...entry.interaction, text: redactDialogue(entry.interaction.text,
+            [this.secret, process.env[this.config.opencode.passwordEnv] ?? ""]),
+        } })),
+      events: selected.map(({ seq, type, at }) => ({ seq, type, at })),
+      eventCursor: selected.at(-1)?.seq ?? eventAfter, eventsHaveMore: events.length > limit,
+    };
   }
 
   hostRebind(runId: string, previousBindingId: string, bindingId: string): Run {
@@ -993,6 +1047,14 @@ export class Supervisor {
     attempt.toolCalls = Math.max(attempt.toolCalls ?? 0, observation.toolCalls ?? 0);
     attempt.toolErrors = Math.max(attempt.toolErrors ?? 0, observation.toolErrors ?? 0);
     attempt.submissionErrors = Math.max(attempt.submissionErrors ?? 0, observation.submissionErrors ?? 0);
+    for (const message of observation.messages ?? []) {
+      this.dialogue(run.id, `session:${sessionId}:${message.id}`, message.sender, "session-text",
+        message.text, attempt.id, message.at);
+    }
+    for (const action of observation.activity ?? []) {
+      this.dialogue(run.id, `tool:${sessionId}:${action.id}`, "worker", "tool-activity",
+        `${action.tool}: ${action.status}`, attempt.id, action.at);
+    }
     this.store.save("attempts", attempt);
     if (attempt.status === "stopping" || run.status !== "running") {
       await this.runtime.abort(workspace, sessionId);

@@ -11,6 +11,7 @@
     "setup": "bash scripts/setup.sh",
     "benchmark": "npm run build && node dist/src/benchmark.js",
     "build": "tsc -p tsconfig.json",
+    "build:vscode-experimental": "node scripts/build-vscode-experimental.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "npm run build && node --test dist/test/*.test.js",
     "start": "node dist/src/cli.js",

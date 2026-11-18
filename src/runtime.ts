@@ -14,6 +14,8 @@ export type Observation = {
   toolErrors?: number;
   submissionErrors?: number;
   continuationIds?: string[];
+  messages?: { id: string; sender: "host" | "worker"; at: number; text: string }[];
+  activity?: { id: string; at: number; tool: string; status: string }[];
 };
 export interface Runtime {
   health(): Promise<{ version: string }>;
@@ -40,6 +42,7 @@ const messageSchema = z.object({
     }).optional(),
   }),
   parts: z.array(z.object({
+    id: z.string().optional(),
     type: z.string(),
     text: z.string().optional(),
     tool: z.string().optional(),
@@ -212,6 +215,17 @@ export class OpenCodeRuntime implements Runtime {
     return {
       state: blocked ? "blocked" : state === "busy" || state === "retry" ? "busy" : "idle",
       admitted: messages.some((m) => m.info.role === "user"),
+      activity: messages.flatMap((m) => m.parts.flatMap((p, index) =>
+        p.type === "tool" ? [{
+          id: p.id ?? `${m.info.id}:${index}`, at: m.info.time.created,
+          tool: /^[a-zA-Z0-9_.:-]{1,120}$/.test(p.tool ?? "") ? p.tool! : "unknown-tool",
+          status: ["pending", "running", "completed", "error"].includes(p.state?.status ?? "")
+            ? p.state!.status : "unknown",
+        }] : [])),
+      messages: messages.map<{ id: string; sender: "host" | "worker"; at: number; text: string }>((m) => ({
+        id: m.info.id, sender: m.info.role === "user" ? "host" : "worker",
+        at: m.info.time.created, text: m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "").join("\n"),
+      })).filter((m) => m.text.length > 0),
       continuationIds: messages.filter((m) => m.info.role === "user").flatMap((m) =>
         m.parts.flatMap((p) => p.type === "text"
           ? /^HOST QUESTION CONTINUATION: ([a-f0-9-]{36})\./.exec(p.text ?? "")?.slice(1) ?? []

@@ -36,7 +36,7 @@ test("OpenCode 1.18.34 adapter validates health, dispatch, permissions, usage an
         finish, error: assistantError, tokens: { input: 10, output: 5, reasoning: 2, cache: { read: 3, write: 1 } }, cost: 0.02 },
       parts: [{ type: "text", text: '{"outcome":"success"}' },
         { type: "tool", tool: "swarm_memory_result_submit", state: { status: "error" } },
-        { type: "tool", tool: "read", state: { status: "completed" } },
+        { type: "tool", id: "part_read", tool: "read", state: { status: "completed", input: { filePath: "private-file" }, output: "secret-output" } },
         { type: "tool", tool: "bash", state: { status: "error" } }] },
       ...(followup ? [{ info: { id: "msg_followup", role: "user", time: { created: 4 } },
         parts: [{ type: "text", text: "HOST QUESTION CONTINUATION: 11111111-1111-4111-8111-111111111111. Continue." }] }] : []),
@@ -73,6 +73,10 @@ test("OpenCode 1.18.34 adapter validates health, dispatch, permissions, usage an
   assert.equal(state.toolCalls, 3);
   assert.equal(state.toolErrors, 2);
   assert.equal(state.submissionErrors, 1);
+  assert.deepEqual(state.activity?.find((item) => item.id === "part_read"), {
+    id: "part_read", at: 2, tool: "read", status: "completed",
+  });
+  assert.doesNotMatch(JSON.stringify(state.activity), /private-file|secret-output/);
   blocked = true;
   assert.equal((await runtime.inspect(workspace, id)).state, "blocked");
   blocked = false;

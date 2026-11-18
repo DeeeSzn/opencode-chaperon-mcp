@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import type { Attempt, Contribution, Event, Fact, FactInput, HostCandidate, HostDirection, HostQuestion, Investigation, PeerMessage, Run, Task } from "./domain.js";
 import type { HostBinding, HostDelivery } from "./host-bridge.js";
+import type { Interaction } from "./conversation.js";
 
 type Entity = Run | Task | Attempt | Fact | Investigation | PeerMessage | Contribution | HostBinding | HostDelivery | HostCandidate | HostDirection | HostQuestion;
 type Table = "runs" | "tasks" | "attempts" | "facts" | "investigations" | "messages" | "contributions" | "host_bindings" | "host_deliveries" | "host_candidates" | "host_directions" | "host_questions";
@@ -35,6 +36,23 @@ export class Store {
         type TEXT NOT NULL, at INTEGER NOT NULL, data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS events_run_seq ON events(run_id, seq);
+      CREATE TABLE IF NOT EXISTS interactions (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL,
+        run_id TEXT NOT NULL, body TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS interactions_run_seq ON interactions(run_id, seq);
+      CREATE TABLE IF NOT EXISTS interaction_revisions (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, run_id TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS interaction_revisions_run_seq ON interaction_revisions(run_id, seq);
+      INSERT INTO interaction_revisions(id,run_id)
+        SELECT id,run_id FROM interactions
+        WHERE id NOT IN (SELECT id FROM interaction_revisions) ORDER BY seq;
+      CREATE TRIGGER IF NOT EXISTS interaction_insert_revision AFTER INSERT ON interactions
+        BEGIN INSERT INTO interaction_revisions(id,run_id) VALUES (NEW.id,NEW.run_id); END;
+      CREATE TRIGGER IF NOT EXISTS interaction_update_revision AFTER UPDATE ON interactions
+        WHEN OLD.body != NEW.body
+        BEGIN INSERT INTO interaction_revisions(id,run_id) VALUES (NEW.id,NEW.run_id); END;
     `);
     const version = this.db.prepare("SELECT value FROM meta WHERE key='schema_version'").get();
     if (version && version.value !== "1") throw new Error("Unsupported database schema version");
@@ -42,6 +60,29 @@ export class Store {
   }
 
   close(): void { this.db.close(); }
+
+  interaction(value: Interaction): void {
+    this.db.prepare(`INSERT INTO interactions(id,run_id,body) VALUES (?,?,?)
+      ON CONFLICT(id) DO UPDATE SET body=excluded.body
+      WHERE json_extract(interactions.body,'$.kind') IN ('session-text','tool-activity')
+        AND json_extract(excluded.body,'$.kind')=json_extract(interactions.body,'$.kind')`)
+      .run(value.id, value.runId, JSON.stringify(value));
+  }
+  interactions(runId: string): Interaction[] {
+    this.run(runId);
+    return this.db.prepare("SELECT body FROM interactions WHERE run_id=? ORDER BY seq").all(runId)
+      .map((row) => JSON.parse(String(row.body)) as Interaction);
+  }
+  interactionPage(runId: string, after: number, limit: number) {
+    this.run(runId);
+    const rows = this.db.prepare(`SELECT r.seq,i.body FROM interaction_revisions r
+      JOIN interactions i ON i.id=r.id WHERE r.run_id=? AND r.seq>? ORDER BY r.seq LIMIT ?`)
+      .all(runId, after, limit + 1);
+    const page = rows.slice(0, limit).map((row) => ({
+      seq: Number(row.seq), interaction: JSON.parse(String(row.body)) as Interaction,
+    }));
+    return { entries: page, cursor: page.at(-1)?.seq ?? after, hasMore: rows.length > limit };
+  }
 
   transaction<T>(fn: () => T): T {
     this.db.exec("BEGIN IMMEDIATE");

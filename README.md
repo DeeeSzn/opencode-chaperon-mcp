@@ -1120,3 +1120,47 @@ budget before increasing to six or nine agents.
 
 Design references: [Sapper V2](https://github.com/N1nEmAn/sapper-v2) and
 [OpenCode 1.18.34](https://github.com/anomalyco/opencode/tree/v1.18.34).
+
+## Experimental native OpenCode activity
+
+The optional companion can show observed worker actions as individually
+updating native chat rows. Build the supervisor and experimental extension:
+
+```sh
+npm run build
+npm run build:vscode-experimental
+```
+
+Follow the [experimental setup guide](./vscode-extension/README.md#experimental-native-action-timeline)
+to open a trusted local development window with the `chatParticipantAdditions`
+and `toolProgress` proposed APIs enabled. Then use `@chaperon /follow` with an
+absolute path to a private connection file scoped to an existing authorized
+run. The file contains `url`, `token`, `repository`, `bindingId`, and `runId`;
+never paste its credential into chat or commit it. The normal companion does
+not request proposed APIs.
+
+The viewer polls authenticated `host_view_feed` without inference. Recorded
+tool names/states are mapped to native rows by stable observation IDs;
+raw command arguments/results and hidden reasoning are not rendered. The
+supervisor samples observations, so intermediate states may be missed.
+`host_view_runs` and `host_view_feed` are administrator-only and exact-binding
+scoped. The sidebar is a companion dependency and can also inspect the feed.
+
+The participant owns its response: it does **not** inject rows into an existing
+Copilot response or start automatically from `run_start`. Use another chat to
+watch while the initiating host handles delegation and review. It stops for
+questions/review, pause/block, terminal state or after 15 minutes. Canceling the
+viewer never cancels the worker, authorizes work or accepts a result.
+
+The isolated VS Code integration test uses a labeled fixture feed and a
+test-only selectable model that rejects inference:
+
+```sh
+SWARM_LIVE_NATIVE_ACTIVITY=1 node --test dist/test/live-native-activity.test.js
+```
+
+This verifies native participant dispatch and authenticated polling with zero
+model calls, not a real paid OpenCode task, screenshot parity, or automatic
+insertion into Copilot. The previous inline MCP App, discovery/authorization
+workflow changes and sandbox experiments are not part of this native-only
+change.

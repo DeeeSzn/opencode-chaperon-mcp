@@ -1,20 +1,61 @@
 {
   "name": "opencode-swarm-terminals",
-  "displayName": "OpenCode Swarm Worker Terminals",
-  "description": "Open integrated terminals attached to actual supervisor-managed OpenCode sessions.",
-  "version": "0.1.0",
+  "displayName": "Chaperon Observatory",
+  "description": "Live worker status, host/OpenCode conversations and actual managed session terminals.",
+  "version": "0.4.0",
   "publisher": "local-swarm",
   "engines": { "vscode": "^1.100.0" },
   "main": "./extension.cjs",
-  "activationEvents": ["onStartupFinished"],
+  "files": ["extension.cjs", "dashboard.cjs", "native-tool.cjs", "native-run.cjs", "native-activity.cjs", "media/**", "README.md"],
+  "activationEvents": ["onStartupFinished", "onLanguageModelTool:chaperon_native_activity_probe", "onLanguageModelTool:chaperon_wait_for_run"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": false },
     "virtualWorkspaces": { "supported": false }
   },
   "contributes": {
+    "languageModelTools": [
+      {
+        "name": "chaperon_wait_for_run",
+        "displayName": "Wait for OpenCode via Chaperon",
+        "modelDescription": "Show one native pending tool row while polling an existing authorized Chaperon run for up to 60 seconds without model calls. Requires a host-prepared private connection file scoped to the exact binding, run and open repository. Returns immediately on a host question, review, blocked/paused or terminal state. Does not start, resume, authorize, review or cancel workers. On host-question inspect run_status and answer the exact pending question; do not duplicate delegation. Canceling stops only this viewer.",
+        "userDescription": "Follow a real Chaperon task in a native chat tool row.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "chaperonWaitForRun",
+        "icon": "$(sync)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "connectionFile": { "type": "string", "description": "Absolute path to the host-prepared private JSON connection descriptor. Never pass a credential in tool arguments." },
+            "bindingId": { "type": "string", "format": "uuid" },
+            "runId": { "type": "string", "format": "uuid" }
+          },
+          "required": ["connectionFile", "bindingId", "runId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "chaperon_native_activity_probe",
+        "displayName": "Chaperon Native Activity Probe",
+        "modelDescription": "Run only when the user requests a Chaperon native chat UI test. Keeps one native tool invocation pending for 30 seconds while checking deterministic in-memory chunk fixtures. No model calls, network, files, OpenCode, child tools or supervisor connection. Cancellation stops immediately. Returns a JSON receipt; does not prove visual rendering or persistent background work.",
+        "userDescription": "Test one real native pending/completed tool row without OpenCode inference.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "chaperonNativeActivityProbe",
+        "icon": "$(beaker)",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+      }
+    ],
     "commands": [
-      { "command": "opencodeSwarm.connect", "title": "OpenCode Swarm: Connect Worker Terminals" },
-      { "command": "opencodeSwarm.disconnect", "title": "OpenCode Swarm: Disconnect Worker Terminals" }
-    ]
+      { "command": "opencodeSwarm.connect", "title": "Chaperon: Connect Supervisor" },
+      { "command": "opencodeSwarm.disconnect", "title": "Chaperon: Disconnect Supervisor" },
+      { "command": "opencodeSwarm.show", "title": "Chaperon: Show Observatory" },
+      { "command": "opencodeSwarm.import", "title": "Chaperon: Open Saved Conversation" },
+      { "command": "opencodeSwarm.export", "title": "Chaperon: Save Viewed Conversation" }
+    ],
+    "viewsContainers": {
+      "activitybar": [{ "id": "opencodeSwarm", "title": "Chaperon", "icon": "media/chaperon.svg" }]
+    },
+    "views": {
+      "opencodeSwarm": [{ "id": "opencodeSwarm.observatory", "name": "Worker Observatory", "type": "webview" }]
+    }
   }
 }

@@ -8,9 +8,13 @@ import { checkpointSchema, contributionSchema, errorMessage, factInputSchema, in
 import type { Supervisor } from "./supervisor.js";
 import { hostRegisterSchema } from "./host-bridge.js";
 import { hostDirectionSchema, hostQuestionSchema, hostReplySchema, hostReviewSchema } from "./host-control.js";
+import { workerEvidenceWarning } from "./conversation.js";
 
 const text = (value: unknown) => ({
-  content: [{ type: "text" as const, text: JSON.stringify(value) }],
+  content: [
+    { type: "text" as const, text: JSON.stringify(value) },
+    { type: "text" as const, text: workerEvidenceWarning },
+  ],
 });
 const peerResponse = (value: ReturnType<Supervisor["peerTool"]>) =>
   value && "isError" in value ? { ...text(value), isError: true } : text(value);
@@ -18,6 +22,20 @@ const peerResponse = (value: ReturnType<Supervisor["peerTool"]>) =>
 export function createMcp(supervisor: Supervisor, worker: boolean): McpServer {
   const server = new McpServer({ name: worker ? "swarm-memory" : "opencode-swarm", version: "0.1.0" });
   if (!worker) {
+    server.registerTool("host_view_runs", {
+      description: "Companion read-only: list the latest 50 runs for one exact live host binding. No prompts, claims, capabilities or unrelated repository state.",
+      inputSchema: { bindingId: z.string().uuid() },
+    }, async ({ bindingId }) => text(supervisor.viewerRuns(bindingId)));
+    server.registerTool("host_view_feed", {
+      description: "Companion read-only: page recorded exchanges and safe lifecycle/tool activity for a bound run. Upsert interactions by ID; independent cursors replay updates. Not private reasoning or raw tool inputs/results.",
+      inputSchema: {
+        bindingId: z.string().uuid(), runId: z.string().uuid(),
+        after: z.number().int().nonnegative().default(0),
+        eventAfter: z.number().int().nonnegative().default(0),
+        limit: z.number().int().min(1).max(200).default(100),
+      },
+    }, async ({ bindingId, runId, after, eventAfter, limit }) =>
+      text(supervisor.viewerFeed(bindingId, runId, after, eventAfter, limit)));
     server.registerTool("host_reply", {
       description: "Answer an exact pending question from run_status.host.questions. Immutable/idempotent reply; expectedRevision fences stale answers. Automatically continues a waiting worker in the same session/workspace, under the original budgets, without a failure retry. Never bypasses pause, cancellation, expiry or uncertain dispatch.",
       inputSchema: hostReplySchema,
